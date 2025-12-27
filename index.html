@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Trí Nhớ - Lật Hình</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const MemoryGame = () => {
+          const [cards, setCards] = useState([]);
+          const [flipped, setFlipped] = useState([]);
+          const [matched, setMatched] = useState([]);
+          const [moves, setMoves] = useState(0);
+          const [isChecking, setIsChecking] = useState(false);
+          const [gameComplete, setGameComplete] = useState(false);
+          const [consecutiveMatches, setConsecutiveMatches] = useState(0);
+          const [showEncouragement, setShowEncouragement] = useState('');
+          const [soundEnabled, setSoundEnabled] = useState(true);
+
+          const audioContextRef = useRef(null);
+
+          const emojis = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', 
+                          '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔',
+                          '🐧', '🐦', '🐤', '🦆'];
+
+          const encouragements = [
+            'Bạn giỏi quá! 🌟',
+            'Tuyệt vời! 🎉',
+            'Xuất sắc! ⭐',
+            'Thật đỉnh! 🔥',
+            'Quá tài! 💯',
+            'Siêu đẳng! 🏆'
+          ];
+
+          useEffect(() => {
+            audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
+            initGame();
+            return () => {
+              if (audioContextRef.current) {
+                audioContextRef.current.close();
+              }
+            };
+          }, []);
+
+          useEffect(() => {
+            if (matched.length === cards.length && cards.length > 0) {
+              playSuccessSound();
+              setTimeout(() => setGameComplete(true), 500);
+            }
+          }, [matched, cards]);
+
+          const playSound = (frequency, duration, type = 'sine') => {
+            if (!soundEnabled || !audioContextRef.current) return;
+
+            const ctx = audioContextRef.current;
+            const oscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+
+            oscillator.frequency.value = frequency;
+            oscillator.type = type;
+
+            gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+
+            oscillator.start(ctx.currentTime);
+            oscillator.stop(ctx.currentTime + duration);
+          };
+
+          const playCorrectSound = () => {
+            if (!soundEnabled) return;
+            playSound(523.25, 0.1);
+            setTimeout(() => playSound(659.25, 0.1), 100);
+            setTimeout(() => playSound(783.99, 0.15), 200);
+          };
+
+          const playWrongSound = () => {
+            if (!soundEnabled) return;
+            playSound(200, 0.2, 'sawtooth');
+            setTimeout(() => playSound(150, 0.3, 'sawtooth'), 150);
+          };
+
+          const playSuccessSound = () => {
+            if (!soundEnabled) return;
+            const notes = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+            notes.forEach((note, i) => {
+              setTimeout(() => playSound(note, 0.15), i * 100);
+            });
+          };
+
+          const playClickSound = () => {
+            if (!soundEnabled) return;
+            playSound(800, 0.05);
+          };
+
+          const initGame = () => {
+            const selectedEmojis = emojis.slice(0, 18);
+            const gameCards = [...selectedEmojis, ...selectedEmojis]
+              .sort(() => Math.random() - 0.5)
+              .map((emoji, index) => ({
+                id: index,
+                emoji,
+                isFlipped: false,
+                isMatched: false
+              }));
+            
+            setCards(gameCards);
+            setFlipped([]);
+            setMatched([]);
+            setMoves(0);
+            setGameComplete(false);
+            setIsChecking(false);
+            setConsecutiveMatches(0);
+            setShowEncouragement('');
+          };
+
+          const showEncouragementMessage = () => {
+            const message = encouragements[Math.floor(Math.random() * encouragements.length)];
+            setShowEncouragement(message);
+            setTimeout(() => setShowEncouragement(''), 2000);
+          };
+
+          const handleCardClick = (index) => {
+            if (isChecking || flipped.includes(index) || matched.includes(index) || flipped.length >= 2) {
+              return;
+            }
+
+            playClickSound();
+            const newFlipped = [...flipped, index];
+            setFlipped(newFlipped);
+
+            if (newFlipped.length === 2) {
+              setIsChecking(true);
+              setMoves(moves + 1);
+
+              const [first, second] = newFlipped;
+              if (cards[first].emoji === cards[second].emoji) {
+                playCorrectSound();
+                const newConsecutive = consecutiveMatches + 1;
+                setConsecutiveMatches(newConsecutive);
+                
+                if (newConsecutive >= 2) {
+                  showEncouragementMessage();
+                }
+
+                setTimeout(() => {
+                  setMatched([...matched, first, second]);
+                  setFlipped([]);
+                  setIsChecking(false);
+                }, 600);
+              } else {
+                playWrongSound();
+                setConsecutiveMatches(0);
+                setTimeout(() => {
+                  setFlipped([]);
+                  setIsChecking(false);
+                }, 1000);
+              }
+            }
+          };
+
+          const RotateCcw = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+          );
+
+          const Volume2 = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+          );
+
+          const VolumeX = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="23" y1="9" x2="17" y2="15"/>
+              <line x1="17" y1="9" x2="23" y2="15"/>
+            </svg>
+          );
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-green-400 via-emerald-500 to-teal-500 flex items-center justify-center p-4">
+              <div className="bg-gradient-to-br from-green-100 to-emerald-100 rounded-3xl shadow-2xl p-6 max-w-3xl w-full relative">
+                
+                {showEncouragement && (
+                  <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-50 animate-bounce">
+                    <div className="bg-gradient-to-r from-yellow-400 to-orange-400 text-white px-8 py-4 rounded-full shadow-2xl text-2xl font-bold">
+                      {showEncouragement}
+                    </div>
+                  </div>
+                )}
+
+                <div className="text-center mb-6">
+                  <h1 className="text-4xl font-bold text-green-700 mb-2">
+                    🎮 Game Trí Nhớ
+                  </h1>
+                  <p className="text-green-600">Lật thẻ và tìm các cặp giống nhau!</p>
+                </div>
+
+                <div className="flex justify-between items-center mb-6 bg-white rounded-2xl p-4 shadow-md">
+                  <div className="flex items-center gap-4">
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-green-600">{moves}</div>
+                      <div className="text-sm text-gray-600">Số lượt</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-blue-600">{matched.length / 2}</div>
+                      <div className="text-sm text-gray-600">/ {cards.length / 2} Cặp</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-orange-600">{consecutiveMatches}</div>
+                      <div className="text-sm text-gray-600">Liên tiếp</div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setSoundEnabled(!soundEnabled)}
+                      className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white p-3 rounded-xl font-semibold transition-all duration-200 shadow-lg hover:shadow-xl"
+                      title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+                    >
+                      {soundEnabled ? <Volume2 /> : <VolumeX />}
+                    </button>
+                    <button
+                      onClick={initGame}
+                      className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-6 py-3 rounded-xl font-semibold flex items-center gap-2 transition-all duration-200 shadow-lg hover:shadow-xl"
+                    >
+                      <RotateCcw />
+                      Chơi lại
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-green-200 rounded-3xl p-6 shadow-inner">
+                  <div className="grid grid-cols-6 gap-3">
+                    {cards.map((card, index) => (
+                      <button
+                        key={card.id}
+                        onClick={() => handleCardClick(index)}
+                        disabled={flipped.includes(index) || matched.includes(index) || isChecking}
+                        className={`aspect-square rounded-2xl font-bold text-4xl transition-all duration-300 transform
+                          ${flipped.includes(index) || matched.includes(index)
+                            ? 'bg-yellow-400 shadow-lg scale-100'
+                            : 'bg-green-500 shadow-md hover:bg-green-600 hover:scale-105 cursor-pointer'
+                          }
+                          ${matched.includes(index) ? 'opacity-70 ring-4 ring-green-300' : ''}
+                          flex items-center justify-center
+                        `}
+                        style={{
+                          transformStyle: 'preserve-3d',
+                        }}
+                      >
+                        {flipped.includes(index) || matched.includes(index) ? (
+                          <span className="animate-bounce">{card.emoji}</span>
+                        ) : (
+                          <span className="text-green-600 text-5xl">?</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-6 p-4 bg-gradient-to-r from-yellow-50 to-amber-50 rounded-xl border-2 border-yellow-200">
+                  <p className="text-sm text-gray-700 text-center">
+                    <span className="font-semibold">💡 Cách chơi:</span> Nhấn vào thẻ để lật. Tìm 2 thẻ giống nhau để ghép cặp. 
+                    Ghép đúng 2 cặp liên tiếp để nhận lời khen! 🎵 Có âm thanh khi chơi!
+                  </p>
+                </div>
+
+                {gameComplete && (
+                  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-3xl p-8 text-center max-w-md w-full shadow-2xl transform animate-bounce">
+                      <div className="text-6xl mb-4">🎉</div>
+                      <h2 className="text-3xl font-bold text-green-600 mb-2">
+                        Chúc mừng!
+                      </h2>
+                      <p className="text-xl text-gray-700 mb-2">
+                        Bạn đã hoàn thành trong <span className="font-bold text-green-600">{moves}</span> lượt!
+                      </p>
+                      <p className="text-lg text-orange-600 font-semibold mb-6">
+                        🔥 Chuỗi ghép liên tiếp tối đa: {consecutiveMatches} cặp
+                      </p>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={initGame}
+                          className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white py-3 px-6 rounded-xl font-semibold transition-all duration-200 shadow-lg hover:shadow-xl"
+                        >
+                          Chơi lại
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        ReactDOM.render(<MemoryGame />, document.getElementById('root'));
+    </script>
+</body>
+</html>
